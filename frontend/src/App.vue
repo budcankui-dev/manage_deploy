@@ -24,6 +24,10 @@
           <el-icon><component :is="item.icon" /></el-icon>
           <span>{{ item.label }}</span>
         </button>
+        <a class="nav-item" href="/topo/">
+          <el-icon><Share /></el-icon>
+          <span>故障切换拓扑</span>
+        </a>
       </nav>
       <div class="sidebar-footer">
         <div class="account-row">
@@ -59,6 +63,7 @@ import {
   Document,
   List,
   Monitor,
+  Share,
   Setting,
   TrendCharts,
   UserFilled,

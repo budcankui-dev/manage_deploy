@@ -1,6 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { ADMIN_ROUTE_NAMES, USER_ROUTE_NAMES, resolvePostLoginTarget } from '@/utils/routeAccess'
+import {
+  ADMIN_ROUTE_NAMES,
+  USER_ROUTE_NAMES,
+  resolvePostLoginTarget,
+  resolveRootTarget,
+} from '@/utils/routeAccess'
 import { getLastRoute, setLastRoute } from '@/utils/sessionState'
 import { markAuthExpiredNotice } from '@/utils/authExpired'
 import {
@@ -15,7 +20,11 @@ const routes = [
     path: '/',
     redirect: () => {
       const auth = useAuthStore()
-      return getLastRoute(auth.role) || auth.homePath
+      return resolveRootTarget({
+        isAuthenticated: auth.isAuthenticated,
+        role: auth.role,
+        lastRoute: getLastRoute(auth.role),
+      })
     },
   },
   {
@@ -128,7 +137,7 @@ router.beforeEach(async (to) => {
 
   if (to.meta.public) {
     if (auth.isAuthenticated && (to.name === 'Login' || to.name === 'Register')) {
-      return resolvePostLoginTarget(router, null, auth.role)
+      return resolvePostLoginTarget(router, to.query.redirect, auth.role)
     }
     return true
   }
