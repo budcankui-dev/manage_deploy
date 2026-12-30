@@ -3,7 +3,7 @@
     <!-- Top navigation bar -->
     <header class="top-bar">
       <div class="top-bar-left">
-        <span class="top-logo">智联计算系统</span>
+        <span class="top-logo">多模态智联计算网络路由与运维系统</span>
       </div>
       <div class="top-bar-center">
         <span v-if="conversation?.title" class="top-conv-title">{{ conversation.title }}</span>
@@ -40,7 +40,7 @@
           >
             <div class="conversation-item-body">
               <span>{{ (item.title || ('#' + item.id.slice(0, 8))).slice(0, 20) }}</span>
-              <small>{{ formatStatus(item.status) }}</small>
+              <small>{{ formatStatus(item.id === conversation?.id ? conversation.status : item.status) }}</small>
             </div>
             <el-button
               class="delete-btn"
@@ -69,8 +69,8 @@
         <div>
           <h1>{{ conversation?.title ? conversation.title.slice(0, 30) : '新对话' }}</h1>
           <p v-if="conversation?.materialized_order_id">
-            <el-tooltip :content="conversation.id" placement="top">
-              <span>任务 <code>#{{ conversation.id.slice(0, 8) }}...</code></span>
+            <el-tooltip :content="conversation.materialized_order_id" placement="top">
+              <span>工单 <code>#{{ conversation.materialized_order_id.slice(0, 8) }}...</code></span>
             </el-tooltip>
           </p>
           <p v-else><el-tag type="info" size="small">草稿中</el-tag></p>
@@ -265,7 +265,7 @@
           </div>
         </div>
 
-        <div v-if="isDraftSubmittable" class="confirm-card">
+        <div v-if="conversation?.materialized_order_id || isDraftSubmittable" class="confirm-card">
           <div v-if="!conversation?.materialized_order_id && !isStreaming" class="confirm-card-inner">
             <el-icon class="confirm-icon"><CircleCheck /></el-icon>
             <div class="confirm-text">
@@ -334,8 +334,34 @@
           <div v-else-if="conversation?.materialized_order_id" class="confirm-card-inner submitted">
             <el-icon class="confirm-icon" style="color:var(--el-color-success)"><SuccessFilled /></el-icon>
             <div class="confirm-text">
-              <strong>任务已提交</strong>
+              <strong>{{ conversationStatusTitle }}</strong>
               <p>{{ conversationStatusLabel }}</p>
+              <el-collapse :key="conversation.materialized_order_id" class="submitted-order-collapse">
+                <el-collapse-item title="展开已确认的任务信息" name="submitted-order-details">
+                  <div class="submitted-order-details">
+                    <p><span>工单 ID</span><code>{{ conversation.materialized_order_id }}</code></p>
+                    <p><span>工单状态</span>{{ conversationStatusLabel }}</p>
+                    <div class="confirm-params submitted-confirm-params">
+                      <p v-if="draft?.task_type"><span class="param-label">任务类型：</span>{{ taskTypeLabel(draft.task_type) }}</p>
+                      <p v-if="draft?.modality"><span class="param-label">所属模态：</span>{{ modalityLabel(draft.modality) }}</p>
+                      <p v-if="draft?.source_name || draft?.destination_name"><span class="param-label">节点：</span>{{ formatDraftEndpoint('source') }} → {{ formatDraftEndpoint('destination') }}</p>
+                      <p v-if="draft?.business_start_time"><span class="param-label">时间：</span>{{ formatTime(draft.business_start_time) }}{{ draft.business_end_time ? ' ~ ' + formatTime(draft.business_end_time) : '' }}</p>
+                      <p v-if="draft?.runtime_plan?.routing_strategy"><span class="param-label">路由策略：</span>{{ formatRoutingStrategy(draft.runtime_plan.routing_strategy) }}</p>
+                      <p v-for="row in draftDataProfileRows" :key="row.label"><span class="param-label">{{ row.label }}：</span>{{ row.value }}</p>
+                      <p v-if="destinationReceiverText"><span class="param-label">结果接收：</span>{{ destinationReceiverText }}</p>
+                      <p v-if="submittedOrderGuide?.receiver_url">
+                        <span class="param-label">结果展示页面：</span>
+                        <a :href="submittedOrderGuide.receiver_url" target="_blank" rel="noopener noreferrer">
+                          {{ submittedOrderGuide.receiver_url }}
+                        </a>
+                      </p>
+                      <p v-else-if="submittedGuideLoadedFor === conversation.materialized_order_id && effectiveCallbackUrl">
+                        <span class="param-label">目的端接收地址：</span>{{ effectiveCallbackUrl }}
+                      </p>
+                    </div>
+                  </div>
+                </el-collapse-item>
+              </el-collapse>
             </div>
             <el-button v-if="canDemoRoute" type="primary" plain size="small" :loading="isDemoRouting" @click="demoRoute">启动计算节点</el-button>
           </div>
@@ -522,7 +548,7 @@
 
     <!-- Bottom status bar -->
     <footer class="bottom-bar">
-      <span class="bottom-left">智联计算系统</span>
+      <span class="bottom-left">多模态智联计算网络路由与运维系统</span>
       <span class="bottom-right">服务状态：在线</span>
     </footer>
   </div>
@@ -570,6 +596,8 @@ const orderDrawerVisible = ref(false)
 const selectedOrderId = ref(null)
 const selectedOrderIds = ref([])
 const selectedOrderDetail = ref(null)
+const submittedOrderGuide = ref(null)
+const submittedGuideLoadedFor = ref('')
 const orderDetailLoading = ref(false)
 const orderActionLoading = ref('')
 const batchOrderDeleteLoading = ref(false)
@@ -600,6 +628,8 @@ const ENDPOINT_IMAGE_BY_TASK_TYPE = {
 
 let routingTimer = null
 let abortController = null
+let conversationRefreshInFlight = false
+let submittedGuideRequestKey = 0
 
 const filteredOrders = computed(() => {
   if (!orderStatusFilter.value) return myOrders.value
@@ -697,6 +727,26 @@ const effectiveCallbackUrl = computed(() => {
   }
   return normalizeDisplayUrl(url)
 })
+
+watch(
+  [() => conversation.value?.materialized_order_id, () => conversation.value?.status],
+  ([orderId]) => {
+    const requestKey = ++submittedGuideRequestKey
+    submittedOrderGuide.value = null
+    submittedGuideLoadedFor.value = ''
+    if (!orderId) return
+    ordersApi.get(orderId, { silentError: true })
+      .then(({ data }) => {
+        if (requestKey !== submittedGuideRequestKey) return
+        submittedOrderGuide.value = data?.user_access_guide || null
+        submittedGuideLoadedFor.value = orderId
+      })
+      .catch(() => {
+        if (requestKey === submittedGuideRequestKey) submittedGuideLoadedFor.value = orderId
+      })
+  },
+  { immediate: true },
+)
 const isRouteOnlyDraft = computed(() =>
   Boolean(isTerminalRouteDraft.value || endpointForm.value.route_only || draft.value?.runtime_plan?.route_only)
 )
@@ -756,6 +806,16 @@ const canConfirm = computed(() =>
 const conversationStatusLabel = computed(() => {
   const s = conversation.value?.status
   return { drafting: '草稿', awaiting_routing: '待分配', ready_to_submit: '待网络就绪', submitted: '已提交', failed: '失败', cancelled: '已取消' }[s] || s || ''
+})
+const conversationStatusTitle = computed(() => {
+  const s = conversation.value?.status
+  return {
+    awaiting_routing: '工单已创建',
+    ready_to_submit: '等待网络就绪',
+    submitted: '任务已提交',
+    failed: '任务失败',
+    cancelled: '任务已取消',
+  }[s] || '任务处理中'
 })
 const conversationInputLocked = computed(() =>
   Boolean(conversation.value?.materialized_order_id)
@@ -1150,12 +1210,19 @@ async function refreshList() {
 }
 
 async function refreshConversation() {
-  if (!conversation.value?.id) return
-  const { data } = await conversationApi.get(conversation.value.id)
-  conversation.value = data
-  await refreshList()
-  await scrollToBottom()
-  updateRoutingPolling()
+  const conversationId = conversation.value?.id
+  if (!conversationId || conversationRefreshInFlight) return
+  conversationRefreshInFlight = true
+  try {
+    const { data } = await conversationApi.get(conversationId)
+    if (conversation.value?.id !== conversationId) return
+    conversation.value = data
+    await refreshList()
+    await scrollToBottom()
+    updateRoutingPolling()
+  } finally {
+    conversationRefreshInFlight = false
+  }
 }
 
 async function loadConversation(id) {
@@ -1599,16 +1666,17 @@ async function confirmIntent() {
           ? '任务已提交，系统已完成节点分配'
           : '任务已提交，系统将继续处理'
     )
+    const orderRef = data.materialized_order_id ? `，工单 ID：${data.materialized_order_id.slice(0, 8)}` : ''
     localMessages.value.push({
       id: 'submit-success',
       role: 'assistant',
       content: terminalRoute
-        ? `任务已提交，任务 ID：${data.id.slice(0, 8)}。本次只生成 source -> sink 路由请求，不创建计算容器；外部路由确认 network-ready 后链路即完成。`
+        ? `任务已提交${orderRef}。本次只生成 source -> sink 路由请求，不创建计算容器；外部路由确认 network-ready 后链路即完成。`
         : routeOnly
-          ? `任务已提交，任务 ID：${data.id.slice(0, 8)}。本次只生成节点分配方案，方案生成后状态为“待启动”，可手动启动计算节点。`
+          ? `任务已提交${orderRef}。本次只生成节点分配方案，方案生成后状态为“待启动”，可手动启动计算节点。`
         : autoRouted
-          ? `任务已提交，任务 ID：${data.id.slice(0, 8)}。系统已完成节点分配并生成计算节点接入信息，您可以在“我的工单”查看详情。`
-        : `任务已提交，任务 ID：${data.id.slice(0, 8)}。系统将等待节点分配并部署计算节点，您可以在“我的工单”查看进度。`,
+          ? `任务已提交${orderRef}。系统已完成节点分配，可展开下方卡片查看任务参数和结果接收地址。`
+        : `任务已提交${orderRef}。系统将等待节点分配并部署计算节点，您可以在“我的工单”查看进度。`,
       created_at: new Date().toISOString(),
     })
     await scrollToBottom()
@@ -1681,9 +1749,12 @@ async function demoRoute() {
 
 function updateRoutingPolling() {
   stopRoutingPolling()
+  const conversationStatus = conversation.value?.status
   const status = conversation.value?.latest_routing_request?.status
-  if (status === 'pending' || status === 'computing') {
-    routingTimer = setInterval(refreshConversation, 3000)
+  const conversationIsInFlight = ['awaiting_routing', 'ready_to_submit'].includes(conversationStatus)
+  const routingIsInFlight = ['pending', 'computing'].includes(status)
+  if (conversationIsInFlight || routingIsInFlight) {
+    routingTimer = setInterval(() => refreshConversation().catch(() => {}), 3000)
   }
 }
 
@@ -2298,6 +2369,52 @@ onBeforeUnmount(() => {
   margin: 4px 0 0;
   font-size: 13px;
   color: #334155;
+}
+.submitted-order-collapse {
+  margin-top: 10px;
+  border-top: 1px solid rgba(34, 197, 94, 0.35);
+  border-bottom: 0;
+}
+.submitted-order-collapse :deep(.el-collapse-item__header) {
+  height: 34px;
+  border-bottom: 0;
+  background: transparent;
+  color: #166534;
+  font-size: 13px;
+  font-weight: 650;
+}
+.submitted-order-collapse :deep(.el-collapse-item__wrap) {
+  border-bottom: 0;
+  background: transparent;
+}
+.submitted-order-collapse :deep(.el-collapse-item__content) {
+  padding-bottom: 2px;
+}
+.submitted-order-details {
+  display: grid;
+  gap: 8px;
+  color: #243447;
+  font-size: 13px;
+}
+.submitted-order-details > p {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+}
+.submitted-order-details > p > span,
+.submitted-confirm-params .param-label {
+  min-width: 94px;
+  color: #475569;
+  font-weight: 600;
+}
+.submitted-order-details code {
+  overflow-wrap: anywhere;
+}
+.submitted-confirm-params {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
 }
 .confirm-params {
   margin: 8px 0;

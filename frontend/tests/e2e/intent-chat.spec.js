@@ -168,6 +168,23 @@ test('intent chat parses matrix task and submits order', async ({ page, request 
     await page.getByRole('button', { name: '确认提交任务' }).first().click()
     await expect(page.locator('.confirm-card').getByText('任务已提交')).toBeVisible({ timeout: 20_000 })
     await expect(page.locator('.bubble-text').getByText(/待启动|手动启动计算节点/)).toBeVisible()
+    await page.getByText('展开已确认的任务信息').click()
+    const submittedConversation = await request.get(`/api/conversations/${conversation.id}`, {
+      headers: { Authorization: `Bearer ${auth.access_token}` },
+    })
+    expect(submittedConversation.ok()).toBeTruthy()
+    const submittedDetail = await submittedConversation.json()
+    const orderId = submittedDetail.materialized_order_id
+    await expect(page.locator('.chat-header')).toContainText(`#${orderId.slice(0, 8)}`)
+    await expect(page.getByText(orderId, { exact: true })).toBeVisible()
+    const details = page.locator('.submitted-order-details')
+    await expect(details).toContainText('矩阵乘法')
+    await expect(details).toContainText(/目的端接收地址：|结果展示页面：/)
+    await page.getByText('展开已确认的任务信息').click()
+    await expect(details).toBeHidden()
+    await page.getByText('展开已确认的任务信息').click()
+    await expect(details).toContainText(orderId)
+    await expect(page.getByText('计算服务接入地址')).toHaveCount(0)
 
     await page.screenshot({
       path: testInfo.outputPath('intent-chat-submitted.png'),
@@ -213,9 +230,21 @@ test('intent chat parses video task and submits order', async ({ page, request }
     await expect(panel.locator('.intent-summary-row', { hasText: '参与统计帧数' }).getByText('30 帧')).toBeVisible()
 
     await enableRouteOnlySubmit(request, auth.access_token, conversation.id, page)
+    await page.route('**/api/orders/*', async route => {
+      const response = await route.fetch()
+      const detail = await response.json()
+      detail.user_access_guide = {
+        receiver_url: 'http://[3012:9::14]:9100',
+      }
+      await route.fulfill({ response, body: JSON.stringify(detail) })
+    })
     await page.getByRole('button', { name: '确认提交任务' }).first().click()
     await expect(page.locator('.confirm-card').getByText('任务已提交')).toBeVisible({ timeout: 20_000 })
     await expect(page.locator('.bubble-text').getByText(/待启动|手动启动计算节点/)).toBeVisible()
+    await page.getByText('展开已确认的任务信息').click()
+    await expect(
+      page.locator('.submitted-order-details').getByRole('link', { name: 'http://[3012:9::14]:9100' }),
+    ).toHaveAttribute('href', 'http://[3012:9::14]:9100')
 
     await page.screenshot({
       path: testInfo.outputPath('intent-chat-video-submitted.png'),

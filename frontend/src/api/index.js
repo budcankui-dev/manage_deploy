@@ -112,7 +112,7 @@ export const instancesApi = {
 export const ordersApi = {
   list: (params = {}) => api.get('/orders', { params }),
   listBenchmarkRuns: (params = {}) => api.get('/orders/benchmark/runs', { params }),
-  get: (id) => api.get(`/orders/${id}`),
+  get: (id, config = {}) => api.get(`/orders/${id}`, config),
   create: (data) => api.post('/orders', data),
   delete: (id, config = {}) => api.delete(`/orders/${id}`, { ...withTimeout(LONG_RUNNING_TIMEOUT), ...config }),
   stopRuntime: (id, config = {}) => api.post(`/orders/${id}/stop-runtime`, null, { ...withTimeout(LONG_RUNNING_TIMEOUT), ...config }),
