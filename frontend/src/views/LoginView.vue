@@ -2,8 +2,7 @@
   <div class="auth-page">
     <div class="auth-branding">
       <div class="brand-logo">智</div>
-      <h1 class="brand-title">智联计算系统</h1>
-      <p class="brand-subtitle">意图解析模块 · Intelligent Computing Intent Parser</p>
+      <h1 class="brand-title">多模态智联计算网络路由与运维系统</h1>
       <p class="brand-desc">智能解析计算任务意图，辅助完成任务分配与部署</p>
       <div class="model-badge">智能解析服务</div>
     </div>
@@ -12,7 +11,6 @@
       <template #header>
         <div>
           <h2>登录</h2>
-          <p>Admin 进入部署管理界面，普通用户进入意图解析对话界面。</p>
         </div>
       </template>
       <el-form label-position="top" @submit.prevent>
@@ -24,12 +22,7 @@
         </el-form-item>
         <div class="actions">
           <el-button type="primary" :loading="loading" @click="handleLogin">登录</el-button>
-          <el-button :loading="loading" @click="handleBootstrap">初始化管理员</el-button>
         </div>
-        <p class="auth-link">
-          还没有账号？
-          <router-link to="/register">注册普通用户</router-link>
-        </p>
       </el-form>
     </el-card>
   </div>
@@ -42,7 +35,7 @@ import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { consumeAuthExpiredNotice, resetAuthExpiredRedirecting } from '@/utils/authExpired'
 import { clearSessionState } from '@/utils/sessionState'
-import { resolvePostLoginTarget } from '@/utils/routeAccess'
+import { resolvePostLoginTarget, TOPOLOGY_INTEGRATION_PATH } from '@/utils/routeAccess'
 
 const router = useRouter()
 const route = useRoute()
@@ -56,17 +49,12 @@ async function handleLogin() {
     const data = await auth.login(form)
     clearSessionState({ keepAuth: true })
     ElMessage.success('登录成功')
-    router.push(resolvePostLoginTarget(router, route.query.redirect, data.role || auth.role))
-  } finally {
-    loading.value = false
-  }
-}
-
-async function handleBootstrap() {
-  loading.value = true
-  try {
-    await auth.bootstrap(form)
-    ElMessage.success('管理员已初始化，请登录')
+    const target = resolvePostLoginTarget(router, route.query.redirect, data.role || auth.role)
+    if (target === TOPOLOGY_INTEGRATION_PATH) {
+      window.location.assign(target)
+      return
+    }
+    router.push(target)
   } finally {
     loading.value = false
   }
@@ -151,8 +139,4 @@ onMounted(() => {
   gap: 12px;
 }
 
-.auth-link {
-  margin-top: 16px !important;
-  font-size: 13px;
-}
 </style>

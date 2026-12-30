@@ -5,6 +5,7 @@ import {
   USER_ROUTE_NAMES,
   resolvePostLoginTarget,
   resolveRootTarget,
+  TOPOLOGY_INTEGRATION_PATH,
 } from '@/utils/routeAccess'
 import { getLastRoute, setLastRoute } from '@/utils/sessionState'
 import { markAuthExpiredNotice } from '@/utils/authExpired'
@@ -137,7 +138,12 @@ router.beforeEach(async (to) => {
 
   if (to.meta.public) {
     if (auth.isAuthenticated && (to.name === 'Login' || to.name === 'Register')) {
-      return resolvePostLoginTarget(router, to.query.redirect, auth.role)
+      const target = resolvePostLoginTarget(router, to.query.redirect, auth.role)
+      if (target === TOPOLOGY_INTEGRATION_PATH) {
+        window.location.assign(target)
+        return false
+      }
+      return target
     }
     return true
   }

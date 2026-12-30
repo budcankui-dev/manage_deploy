@@ -10,7 +10,7 @@
           <line x1="10" y1="13" x2="16" y2="19" stroke="currentColor" stroke-width="2"/>
           <line x1="22" y1="13" x2="16" y2="19" stroke="currentColor" stroke-width="2"/>
         </svg>
-        <span>任务编排</span>
+        <span>业务管理</span>
       </div>
       <nav class="nav-menu">
         <button
@@ -26,7 +26,7 @@
         </button>
         <a class="nav-item" href="/topo/">
           <el-icon><Share /></el-icon>
-          <span>故障切换拓扑</span>
+          <span>网络拓扑</span>
         </a>
       </nav>
       <div class="sidebar-footer">
@@ -77,11 +77,11 @@ const showAdminShell = computed(() =>
   auth.isAuthenticated && auth.isAdmin && !auth.needsTokenValidation && !route.meta.public
 )
 const adminMenuItems = [
-  { path: '/business-tasks', label: '业务任务中心', icon: DataAnalysis },
+  { path: '/business-tasks', label: '业务工单中心', icon: DataAnalysis },
   { path: '/benchmark', label: '业务测评', icon: TrendCharts },
   { path: '/intent-evaluation', label: '意图评测', icon: DataLine },
-  { path: '/nodes', label: '拓扑节点', icon: Monitor },
-  { path: '/templates', label: '任务模板', icon: Document },
+  { path: '/nodes', label: '算力节点', icon: Monitor },
+  { path: '/templates', label: '意图模板', icon: Document },
   { path: '/dev/instances', label: '运维 / 手动部署', icon: List },
   { path: '/users', label: '用户管理', icon: UserFilled },
   { path: '/settings', label: '系统设置', icon: Setting },
