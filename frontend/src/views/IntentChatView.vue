@@ -676,7 +676,7 @@ const taskExamples = [
     icon: 'M6 3H3v18h3M18 3h3v18h-3M8 8h1m6 0h1m-8 4h1m6 0h1m-8 4h1m6 0h1',
   },
   {
-    label: '端到端传输（仅建链）',
+    label: '端到端传输',
     text: '从 h1 到 h2 建立端到端传输链路，现在开始运行 2 小时，采用低时延策略。',
     tone: '#efb878',
     icon: 'M3 4h6v6H3zM15 14h6v6h-6zM9 7h8a3 3 0 0 1 0 6H7a2 2 0 0 0 0 4h8',

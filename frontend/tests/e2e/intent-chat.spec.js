@@ -128,7 +128,7 @@ test('supported quick prompts parse all four user task types', async ({ page, re
         taskType: 'low_latency_video_pipeline',
       },
       {
-        label: '端到端传输（仅建链）',
+        label: '端到端传输',
         utterance: '从 h1 到 h2 建立端到端传输链路，现在开始运行 2 小时，采用低时延策略。',
         taskType: 'terminal_route_transfer',
       },
