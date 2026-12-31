@@ -112,6 +112,66 @@ async function parseUtteranceByApi(request, token, conversationId, utterance) {
   return response.json()
 }
 
+test('supported quick prompts parse all four user task types', async ({ page, request }) => {
+  const { auth: adminAuth, settings } = await forceRuleParser(request)
+  try {
+    const auth = await loginUserByApi(request)
+    const cases = [
+      {
+        label: '矩阵乘法计算',
+        utterance: '从 h1 到 h2 执行 1024 阶矩阵乘法，共 50 批，现在开始运行 2 小时，采用资源保障策略。',
+        taskType: 'high_throughput_matmul',
+      },
+      {
+        label: '视频 AI 推理',
+        utterance: '从 h3 到 h4 部署视频 AI 推理任务，现在开始运行 2 小时，采用低时延策略。',
+        taskType: 'low_latency_video_pipeline',
+      },
+      {
+        label: '端到端传输（仅建链）',
+        utterance: '从 h1 到 h2 建立端到端传输链路，现在开始运行 2 小时，采用低时延策略。',
+        taskType: 'terminal_route_transfer',
+      },
+      {
+        label: '元宇宙双路视频融合',
+        utterance: '从 h5 到 h6 部署元宇宙双路视频融合任务，720p，180 帧，30fps，现在开始运行 2 小时。',
+        taskType: 'metaverse_video_fusion',
+      },
+    ]
+
+    for (const item of cases) {
+      const conversation = await createConversation(request, auth.access_token)
+      const parsed = await parseUtteranceByApi(request, auth.access_token, conversation.id, item.utterance)
+      expect(parsed.latest_draft.task_type).toBe(item.taskType)
+      expect(parsed.latest_draft.parse_status).toBe('valid')
+    }
+
+    const conversation = await createConversation(request, auth.access_token)
+    await page.addInitScript(({ token, role, username, conversationId }) => {
+      window.localStorage.setItem('access_token', token)
+      window.localStorage.setItem('role', role)
+      window.localStorage.setItem('username', username)
+      window.localStorage.setItem('lastConversationId', conversationId)
+    }, {
+      token: auth.access_token,
+      role: auth.role,
+      username: auth.username,
+      conversationId: conversation.id,
+    })
+    await page.goto('/intent-chat')
+    const examples = page.getByRole('group', { name: '任务输入示例' })
+    const composer = page.getByPlaceholder(/描述您的计算任务需求/)
+    await expect(examples.getByRole('button')).toHaveCount(4)
+    for (const item of cases) {
+      await examples.getByRole('button', { name: item.label }).click()
+      await expect(composer).toHaveValue(item.utterance)
+      await expect(composer).toBeFocused()
+    }
+  } finally {
+    await restoreSystemSettings(request, adminAuth, settings)
+  }
+})
+
 async function enableRouteOnlySubmit(request, token, conversationId, page) {
   const response = await request.patch(`/api/conversations/${conversationId}/draft`, {
     headers: { Authorization: `Bearer ${token}` },

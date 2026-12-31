@@ -208,19 +208,30 @@
 
       <!-- Chat view (shown when showOrders=false) -->
       <template v-else>
-        <section class="messages" ref="messagesRef">
+        <section class="messages" :class="{ 'show-examples': !displayMessages.length }" ref="messagesRef">
         <!-- Empty state welcome screen -->
         <div v-if="!displayMessages.length" class="empty-state">
-          <div class="empty-avatar">智</div>
-          <h2 class="empty-title">智算意图解析助手</h2>
-          <p class="empty-subtitle">请描述您想要部署的计算任务</p>
-          <div class="example-chips">
+          <div class="empty-brand"><span class="empty-avatar" aria-hidden="true">智</span>智算意图解析助手</div>
+          <h2 class="empty-title">您可以这样描述想要部署的任务</h2>
+          <p class="empty-subtitle">点击下方任一示例，自动填入输入框。您可以修改后再发送。</p>
+          <div class="task-examples" role="group" aria-label="任务输入示例">
             <button
-              v-for="chip in exampleChips"
-              :key="chip"
-              class="chip"
-              @click="useChip(chip)"
-            >{{ chip }}</button>
+              v-for="example in taskExamples"
+              :key="example.label"
+              type="button"
+              class="task-example"
+              :class="{ chosen: utterance === example.text }"
+              :style="{ '--tone': example.tone }"
+              :disabled="!conversation || isStreaming || conversationInputLocked"
+              @click="fillExample(example.text)"
+            >
+              <span class="example-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path :d="example.icon" /></svg>
+              </span>
+              <strong>{{ example.label }}</strong>
+              <span class="example-action">填入示例<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 5v10h13m-5-5 5 5-5 5" /></svg></span>
+              <span class="example-text">{{ example.text }}</span>
+            </button>
           </div>
         </div>
 
@@ -377,11 +388,12 @@
           <el-button size="small" type="primary" plain @click="startNewConversation">新建对话</el-button>
         </div>
         <el-input
+          ref="composerInput"
           v-model="utterance"
           type="textarea"
           :autosize="{ minRows: 2, maxRows: 4 }"
           :disabled="isStreaming || conversationInputLocked"
-          :placeholder="conversationInputLocked ? '当前对话已生成工单，请新建对话继续提交新任务' : '描述您的计算任务需求，例如：从 h1 到 h2 运行矩阵计算，或从 h3 到 h4 做视频推理...'"
+          :placeholder="conversationInputLocked ? '当前对话已生成工单，请新建对话继续提交新任务' : displayMessages.length ? '继续描述您的计算任务需求…' : '描述您的计算任务需求，或点击上方示例…'"
           @keydown.ctrl.enter="sendMessage"
         />
         <div class="composer-actions">
@@ -589,6 +601,7 @@ const isStreaming = ref(false)
 const isConfirming = ref(false)
 const isDemoRouting = ref(false)
 const messagesRef = ref(null)
+const composerInput = ref(null)
 const myOrders = ref([])
 const ordersLoading = ref(false)
 const showOrders = ref(false)
@@ -643,14 +656,31 @@ const displayMessages = computed(() => {
 
 function toggleOrders() { showOrders.value = !showOrders.value }
 
-const exampleChips = [
-  '矩阵乘法任务，从 h1 到 h2，1024阶矩阵，50批，现在开始跑2小时，资源保障策略',
-  '视频AI推理任务，从 h3 到 h4，720p视频片段100帧，统计30帧P90，30fps，现在开始跑2小时，低时延策略',
-  '端到端传输路由任务，从 h1 到 h2 建立链路，现在开始跑2小时，低时延策略',
-  '元宇宙双路视频融合，从 h3 到 h4，720p，180帧，30fps，现在开始跑2小时，低时延策略',
-  '从 h5 到 h6 跑 matmul，2048x2048，batch 20，立即运行60分钟，尽快完成',
-  '从 h6 到 h7 做工业检测视频推理，720p，视频片段100帧，统计30帧，要求低时延，马上运行60分钟',
-  '矩阵计算，源节点 h8 目的节点 h9，规模 512，80批次，马上开始跑3小时，负载均衡',
+const taskExamples = [
+  {
+    label: '视频 AI 推理',
+    text: '从 h3 到 h4 部署视频 AI 推理任务，现在开始运行 2 小时，采用低时延策略。',
+    tone: '#a79aff',
+    icon: 'M6 4h12a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4Zm4 5 5 3-5 3z',
+  },
+  {
+    label: '元宇宙双路视频融合',
+    text: '从 h5 到 h6 部署元宇宙双路视频融合任务，720p，180 帧，30fps，现在开始运行 2 小时。',
+    tone: '#7ebaff',
+    icon: 'm12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5',
+  },
+  {
+    label: '矩阵乘法计算',
+    text: '从 h1 到 h2 执行 1024 阶矩阵乘法，共 50 批，现在开始运行 2 小时，采用资源保障策略。',
+    tone: '#66d6c4',
+    icon: 'M6 3H3v18h3M18 3h3v18h-3M8 8h1m6 0h1m-8 4h1m6 0h1m-8 4h1m6 0h1',
+  },
+  {
+    label: '端到端传输（仅建链）',
+    text: '从 h1 到 h2 建立端到端传输链路，现在开始运行 2 小时，采用低时延策略。',
+    tone: '#efb878',
+    icon: 'M3 4h6v6H3zM15 14h6v6h-6zM9 7h8a3 3 0 0 1 0 6H7a2 2 0 0 0 0 4h8',
+  },
 ]
 const supportedTaskHints = [
   {
@@ -661,12 +691,12 @@ const supportedTaskHints = [
   {
     type: 'low_latency_video_pipeline',
     label: taskTypeLabel('low_latency_video_pipeline'),
-    hint: '适合表达为“视频AI推理、工业检测、低时延转发”，需给出源节点、目的节点、固定视频规格、视频片段帧范围、参与统计帧数和帧率。',
+    hint: '说明源节点、目的节点和运行时间即可。系统会自动设置视频规格和抽帧参数。',
   },
   {
     type: 'terminal_route_transfer',
     label: taskTypeLabel('terminal_route_transfer'),
-    hint: '适合表达为“端到端传输、只建立路由、打通链路”，只需给出源节点、目的节点、开始/结束时间和路由策略。',
+    hint: '说明源节点、目的节点、运行时间和路由策略。由外部路由系统建立链路，不启动计算容器。',
   },
   {
     type: 'metaverse_video_fusion',
@@ -1200,7 +1230,7 @@ function formatStatus(status) {
 async function scrollToBottom() {
   await nextTick()
   if (messagesRef.value) {
-    messagesRef.value.scrollTop = messagesRef.value.scrollHeight
+    messagesRef.value.scrollTop = displayMessages.value.length ? messagesRef.value.scrollHeight : 0
   }
 }
 
@@ -1248,6 +1278,7 @@ async function startNewConversation() {
   setLastConversationId(data.id)
   // Prepend to list immediately so it appears highlighted at the top
   conversations.value = [data, ...conversations.value.filter(c => c.id !== data.id)]
+  await scrollToBottom()
   updateRoutingPolling()
 }
 
@@ -1507,8 +1538,10 @@ async function deleteSelectedOrders() {
   }
 }
 
-function useChip(text) {
+async function fillExample(text) {
   utterance.value = text
+  await nextTick()
+  composerInput.value?.focus()
 }
 
 async function sendMessage() {
@@ -2182,65 +2215,149 @@ onBeforeUnmount(() => {
 }
 
 /* ── Empty state ── */
+.messages.show-examples {
+  container: welcome / size;
+  padding-block: 0;
+  background: radial-gradient(ellipse 500px 240px at 50% 0, #8071ff0c, transparent);
+}
 .empty-state {
-  flex: 1;
+  flex: none;
+  width: min(100%, 800px);
+  margin: auto;
+  padding-block: 16px;
+  text-align: center;
+}
+.empty-brand {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 28px 24px;
-  text-align: center;
-  gap: 12px;
+  gap: 10px;
+  color: #dadbe7;
+  font-size: 17px;
+  font-weight: 600;
+  margin-bottom: 12px;
 }
 
 .empty-avatar {
-  width: 72px;
-  height: 72px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   background: linear-gradient(135deg, #6366f1, #8b5cf6);
   color: #fff;
-  font-size: 28px;
+  font-size: 19px;
   font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 8px;
 }
 
 .empty-title {
-  font-size: 20px;
-  font-weight: 600;
+  font-size: clamp(21px, 3.4cqw, 30px);
+  font-weight: 650;
+  line-height: 1.4;
   color: var(--text-primary);
   margin: 0;
 }
 
 .empty-subtitle {
-  font-size: 14px;
-  color: #d7dded;
-  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #b7b9c9;
+  margin: 6px 0 22px;
+  text-wrap: balance;
 }
 
-.example-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
-  margin-top: 8px;
+.task-examples {
+  display: grid;
+  gap: 12px;
 }
-
-.chip {
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-subtle);
-  border-radius: 20px;
-  padding: 6px 14px;
-  font-size: 13px;
-  color: #d7dded;
+.task-example {
+  display: grid;
+  grid-template-columns: 38px 1fr auto;
+  gap: 5px 14px;
+  align-content: start;
+  align-items: center;
+  text-align: left;
+  font: inherit;
+  line-height: 1.45;
+  color: var(--text-primary);
+  border: 1px solid #303139;
+  border-radius: 14px;
+  background: #18191f;
+  padding: 15px 18px;
   cursor: pointer;
-  transition: border-color 0.15s, color 0.15s;
+  transition: background 0.16s, border-color 0.16s;
 }
-.chip:hover {
-  border-color: var(--el-color-primary);
-  color: var(--el-color-primary);
+.task-example:hover:not(:disabled),
+.task-example:focus-visible,
+.task-example.chosen {
+  border-color: #9488fb;
+  background: #1d1c2a;
+}
+.task-example:disabled { cursor: default; }
+.task-example strong { font-size: 18px; font-weight: 600; }
+.task-example svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.example-icon {
+  display: grid;
+  place-items: center;
+  grid-row: 1 / 3;
+  align-self: start;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tone) 11%, transparent);
+  color: var(--tone);
+}
+.example-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  color: #b8afff;
+  white-space: nowrap;
+}
+.example-action svg { width: 16px; height: 16px; }
+.example-text {
+  grid-column: 2 / -1;
+  font-size: 16px;
+  line-height: 1.6;
+  color: #c8cbd8;
+  text-wrap: pretty;
+}
+@container welcome (max-height: 605px) or (max-width: 740px) {
+  .empty-state { padding-block: 12px; max-width: 880px; }
+  .empty-brand { margin-bottom: 6px; font-size: 15px; }
+  .empty-avatar { width: 29px; height: 29px; font-size: 16px; }
+  .empty-title { font-size: clamp(20px, 3cqw, 25px); }
+  .empty-subtitle { font-size: 15px; margin: 4px 0 14px; }
+  .task-examples { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .task-example { grid-template-columns: 28px 1fr auto; gap: 6px 8px; padding: 12px 14px; }
+  .task-example strong { font-size: 16px; }
+  .example-icon { grid-row: auto; width: 28px; height: 28px; border-radius: 8px; }
+  .example-icon svg { width: 18px; height: 18px; }
+  .example-action { font-size: 13px; gap: 2px; }
+  .example-text { grid-column: 1 / -1; font-size: 15px; line-height: 1.5; }
+}
+@container welcome (max-height: 425px) {
+  .empty-brand { display: none; }
+  .task-example { padding-block: 9px; }
+  .empty-subtitle { margin-bottom: 10px; }
+}
+@container welcome (max-width: 635px) {
+  .example-action svg { display: none; }
+  .task-example { padding-inline: 10px; }
+  .task-example strong { font-size: 15px; }
+}
+@container welcome (max-width: 575px) {
+  .task-examples { grid-template-columns: 1fr; }
 }
 
 /* ── Message bubbles ── */
@@ -2782,10 +2899,67 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
+@media (min-width: 901px) and (max-width: 1120px) {
+  .intent-workspace:has(.show-examples) {
+    grid-template-columns: 200px minmax(0, 1fr) 260px;
+  }
+}
 @media (max-width: 900px) {
   .intent-workspace {
     grid-template-columns: 220px 1fr;
   }
   .intent-panel { display: none; }
+}
+@media (max-width: 700px) {
+  .intent-app:has(.show-examples) .top-bar { padding-inline: 12px; gap: 8px; }
+  .intent-app:has(.show-examples) .top-bar-left { width: auto; flex: 1; }
+  .intent-app:has(.show-examples) .model-badge { display: none; }
+  .intent-workspace:has(.show-examples) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .intent-workspace:has(.show-examples) .conversation-sidebar {
+    height: auto;
+    position: relative;
+  }
+  .intent-workspace:has(.show-examples) .sidebar-top {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 4px 14px;
+    padding: 4px 12px;
+  }
+  .intent-workspace:has(.show-examples) .sidebar-nav { margin: 0; }
+  .intent-workspace:has(.show-examples) .nav-item { padding: 6px 0; font-size: 14px; }
+  .intent-workspace:has(.show-examples) .conv-list-header {
+    margin: 0;
+    padding: 0;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .intent-workspace:has(.show-examples) .sidebar-conversations {
+    display: flex;
+    grid-column: 1 / -1;
+    overflow-x: auto;
+    gap: 6px;
+  }
+  .intent-workspace:has(.show-examples) .conversation-item {
+    flex: 0 0 150px;
+    min-width: 0;
+    padding: 5px 8px;
+    margin: 0;
+  }
+  .intent-workspace:has(.show-examples) .sidebar-bottom {
+    position: absolute;
+    right: 6px;
+    top: 5px;
+    border: 0;
+    padding: 0;
+  }
+  .intent-workspace:has(.show-examples) .user-info { display: none; }
+  .chat-column:has(.show-examples) .chat-header { display: none; }
+  .messages.show-examples { padding-inline: 12px; }
+  .show-examples + .composer { padding: 10px 12px; }
+  .show-examples + .composer .composer-hint { display: none; }
 }
 </style>
