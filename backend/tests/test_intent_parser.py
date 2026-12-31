@@ -79,6 +79,30 @@ async def test_runtime_settings_can_override_task_modality_mapping():
     assert result.parse_status == "valid"
 
 
+@pytest.mark.asyncio
+async def test_user_video_workflow_applies_fixed_demo_profile_without_changing_parser_contract():
+    utterance = "视频AI推理任务，从 h1 到 h2，现在开始跑2小时，低时延策略"
+
+    baseline_result = parse_intent(utterance, valid_nodes=["h1", "h2"])
+    assert baseline_result.parse_status == "incomplete"
+    assert any("参与统计帧数" in error for error in baseline_result.validation_errors)
+
+    user_result, _trace = await run_intent_workflow(
+        utterance,
+        valid_nodes=["h1", "h2"],
+        runtime_settings={"intent_parser_mode": "rule", "intent_rule_fallback_enabled": True},
+        apply_user_demo_defaults=True,
+    )
+
+    assert user_result.parse_status == "valid"
+    assert user_result.data_profile["profile_id"] == "video_industrial_inspection_720p"
+    assert user_result.data_profile["frame_count"] == 100
+    assert user_result.data_profile["measured_frames"] == 30
+    assert user_result.data_profile["frame_stride"] == 30
+    assert user_result.data_profile["warmup_frames"] == 10
+    assert "统计帧数" not in user_result.assistant_message
+
+
 def test_parse_llm_text_generation_extracts_tokens():
     result = parse_intent("大模型文本生成任务，从 h2 到 h3，prompt 512 tokens，生成 256 tokens，batch 2，现在开始跑2小时，成本优先")
     assert result.task_type == "llm_text_generation"

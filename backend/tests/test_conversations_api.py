@@ -1187,7 +1187,28 @@ async def test_conversation_ignores_user_supplied_video_latency_threshold(client
 
 
 @pytest.mark.asyncio
-async def test_confirm_intent_rejects_missing_video_fps(client, db_session, monkeypatch):
+async def test_user_video_conversation_uses_fixed_demo_profile(client, db_session, monkeypatch):
+    monkeypatch.setattr(settings, "intent_parser_engine", "rule")
+    headers, _user = await _auth_headers(client, db_session)
+
+    create_response = await client.post("/api/conversations", json={}, headers=headers)
+    conversation_id = create_response.json()["id"]
+    message_response = await client.post(
+        f"/api/conversations/{conversation_id}/messages",
+        json={"content": "视频AI推理任务，从 h1 到 h2，现在开始跑2小时，低时延策略"},
+        headers=headers,
+    )
+
+    assert message_response.status_code == 200
+    draft = message_response.json()["latest_draft"]
+    assert draft["parse_status"] == "valid"
+    assert draft["data_profile"]["measured_frames"] == 30
+    assert draft["data_profile"]["frame_count"] == 100
+    assert not any("参与统计帧数" in error for error in draft["validation_errors"] or [])
+
+
+@pytest.mark.asyncio
+async def test_user_video_conversation_defaults_missing_video_fps(client, db_session, monkeypatch):
     monkeypatch.setattr(settings, "intent_parser_engine", "rule")
     headers, _user = await _auth_headers(client, db_session)
 
@@ -1203,21 +1224,9 @@ async def test_confirm_intent_rejects_missing_video_fps(client, db_session, monk
     assert message_response.status_code == 200
     body = message_response.json()
     assert body["latest_draft"]["task_type"] == "low_latency_video_pipeline"
-    assert body["latest_draft"]["parse_status"] == "incomplete"
-
-    confirm_response = await client.post(
-        f"/api/conversations/{conversation_id}/confirm-intent",
-        headers=headers,
-    )
-    assert confirm_response.status_code == 400
-    assert "帧率" in "；".join(confirm_response.json()["detail"]["validation_errors"])
-
-    detail_response = await client.get(f"/api/conversations/{conversation_id}", headers=headers)
-    assert detail_response.status_code == 200
-    detail_body = detail_response.json()
-    assert detail_body["status"] == "drafting"
-    assert detail_body["materialized_order_id"] is None
-    assert detail_body["latest_draft"]["parse_status"] == "incomplete"
+    assert body["latest_draft"]["parse_status"] == "valid"
+    assert body["latest_draft"]["data_profile"]["fps"] == 30
+    assert body["latest_draft"]["data_profile"]["measured_frames"] == 30
 
 
 @pytest.mark.asyncio

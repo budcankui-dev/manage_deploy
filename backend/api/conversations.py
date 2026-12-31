@@ -311,6 +311,7 @@ async def send_message(
         existing,
         valid_nodes,
         runtime_settings=runtime_settings,
+        apply_user_demo_defaults=True,
     )
 
     version = (latest_draft.version + 1) if latest_draft else 1
@@ -405,6 +406,7 @@ async def send_message_stream(
         existing,
         valid_nodes,
         runtime_settings=runtime_settings,
+        apply_user_demo_defaults=True,
     )
 
     # Capture primitive IDs needed inside the generator
